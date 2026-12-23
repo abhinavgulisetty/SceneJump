@@ -1,2 +1,5 @@
+[dependency-groups]
+test = ["pytest"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]

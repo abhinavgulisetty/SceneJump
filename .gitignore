@@ -15,11 +15,11 @@ build/
 *.egg-info/
 *.db
 *.sqlite*
-*.mp4
-*.mkv
-*.avi
-*.mov
-*.webm
+*.[mM][pP]4
+*.[mM][kK][vV]
+*.[aA][vV][iI]
+*.[mM][oO][vV]
+*.[wW][eE][bB][mM]
 *.srt
 *.vtt
 models/
