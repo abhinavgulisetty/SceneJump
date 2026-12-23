@@ -71,7 +71,9 @@ def stats() -> None:
         count, duration = db.execute(
             "SELECT count(*), coalesce(sum(duration_ms),0) FROM videos"
         ).fetchone()
-        cues = db.execute("SELECT count(*) FROM cues").fetchone()[0]
+        cues = db.execute(
+            "SELECT count(*) FROM cues JOIN visible_tracks ON track=visible_tracks.id"
+        ).fetchone()[0]
         paths = db.execute("SELECT count(*) FROM files").fetchone()[0]
         console.print(
             f"Videos: {count}\nFiles: {paths}\nDuration: {duration / 1000:.3f} s\nCues: {cues}"

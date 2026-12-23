@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS sidecars (
     PRIMARY KEY(video, path)
 );
 CREATE INDEX IF NOT EXISTS sidecars_track ON sidecars(track);
+CREATE VIEW IF NOT EXISTS visible_tracks AS
+SELECT t.* FROM tracks t
+WHERE (t.kind='subtitle' AND EXISTS (SELECT 1 FROM sidecars WHERE track=t.id))
+OR (t.kind='speech' AND NOT EXISTS (
+    SELECT 1 FROM tracks sub JOIN sidecars s ON s.track=sub.id
+    WHERE sub.digest=t.digest AND sub.kind='subtitle'
+));
 CREATE TABLE IF NOT EXISTS cues (
     id INTEGER PRIMARY KEY, track INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE,
     position INTEGER NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,

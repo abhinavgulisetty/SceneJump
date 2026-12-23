@@ -23,7 +23,7 @@ SELECT (SELECT min(path) FROM files WHERE digest=t.digest) AS video,
        t.kind, c.start_ms, c.end_ms, c.text, prev.text, following.text
 FROM dialogue
 JOIN cues c ON c.id=dialogue.rowid
-JOIN tracks t ON t.id=c.track
+JOIN visible_tracks t ON t.id=c.track
 LEFT JOIN cues prev ON prev.track=c.track AND prev.position=c.position-1
 LEFT JOIN cues following ON following.track=c.track AND following.position=c.position+1
 WHERE dialogue MATCH ?
