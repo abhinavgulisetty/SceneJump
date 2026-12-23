@@ -47,3 +47,15 @@ class TestDiscovery(TestCase):
         video.touch()
 
         self.assertEqual(discover_videos(self.root), [video])
+
+
+def test_sidecars_and_cycles(tmp_path):
+    from scenejump.discovery import discover_library
+
+    names = ["a.mp4", "a.SRT", "A.en.us.VTT", "a.b.mov", "a.b.en.srt", "a2.srt"]
+    for name in names:
+        (tmp_path / name).touch()
+    (tmp_path / "loop").symlink_to(tmp_path, target_is_directory=True)
+    results = dict(discover_library(tmp_path))
+    assert results[tmp_path / "a.mp4"] == [tmp_path / "A.en.us.VTT", tmp_path / "a.SRT"]
+    assert results[tmp_path / "a.b.mov"] == [tmp_path / "a.b.en.srt"]

@@ -1,0 +1,40 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg mpv
+      - name: Install package and tools
+        run: |
+          python -m pip install --upgrade "pip>=25.1"
+          python -m pip install . --group dev
+      - name: Exercise optional audio decoder without model downloads
+        if: matrix.python == '3.13'
+        run: python -m pip install ".[speech]"
+      - name: Lint and type check
+        if: matrix.python == '3.13'
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy src benchmarks
+      - name: Verify installed command and run tests
+        run: |
+          scenejump doctor
+          python -m pytest -ra

@@ -20,7 +20,8 @@ build/
 *.[aA][vV][iI]
 *.[mM][oO][vV]
 *.[wW][eE][bB][mM]
-*.srt
-*.vtt
+*.[sS][rR][tT]
+*.[vV][tT][tT]
 models/
 transcripts/
+*.db-*
