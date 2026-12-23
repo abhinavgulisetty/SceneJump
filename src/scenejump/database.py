@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from .subtitles import Cue
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos (
     digest TEXT PRIMARY KEY,
@@ -15,6 +17,31 @@ CREATE TABLE IF NOT EXISTS files (
     digest TEXT NOT NULL REFERENCES videos(digest)
 );
 CREATE INDEX IF NOT EXISTS files_video ON files(digest, path);
+CREATE TABLE IF NOT EXISTS tracks (
+    id INTEGER PRIMARY KEY, digest TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    source TEXT NOT NULL, kind TEXT NOT NULL, UNIQUE(digest, source)
+);
+CREATE TABLE IF NOT EXISTS sidecars (
+    video TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    path TEXT NOT NULL, stamp TEXT NOT NULL,
+    track INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE,
+    PRIMARY KEY(video, path)
+);
+CREATE INDEX IF NOT EXISTS sidecars_track ON sidecars(track);
+CREATE TABLE IF NOT EXISTS cues (
+    id INTEGER PRIMARY KEY, track INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE,
+    position INTEGER NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+    text TEXT NOT NULL, UNIQUE(track, position)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS dialogue USING fts5(
+    text, content='cues', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS cue_insert AFTER INSERT ON cues BEGIN
+    INSERT INTO dialogue(rowid,text) VALUES(new.id,new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS cue_delete AFTER DELETE ON cues BEGIN
+    INSERT INTO dialogue(dialogue,rowid,text) VALUES('delete',old.id,old.text);
+END;
 """
 
 
@@ -27,3 +54,13 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
         yield db
+
+
+def insert_cues(
+    db: sqlite3.Connection, track: int, cues: list[Cue], offset: int = 0
+) -> None:
+    """Insert immutable cues in the caller's transaction."""
+    db.executemany(
+        "INSERT INTO cues(track,position,start_ms,end_ms,text) VALUES(?,?,?,?,?)",
+        ((track, i, c.start_ms, c.end_ms, c.text) for i, c in enumerate(cues, offset)),
+    )
