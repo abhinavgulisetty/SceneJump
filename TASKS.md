@@ -9,15 +9,19 @@
 - R0020.1 — Check the existing Python ignore rules and trackable project
   files in `tests/test_gitignore.py`.
 
-## Awaiting controller verification
-
-- R0020.2 — Reviewed the eight tracked filenames and found no prohibited
-  artifacts. Added checks for tracked artifacts, protected data, mixed-case
-  video extensions, and trackable root documents in `tests/test_gitignore.py`.
 - R0021.1 — Added the project goal, repository link, discovery behavior,
   and planned capabilities to `README.md`.
 - R0021.2 — Declared the pytest dependency group and documented prerequisites
-  and test commands. Check the workflow in `tests/test_readme.py`.
+  and test commands. The workflow check in `tests/test_readme.py` passed.
+
+## Awaiting controller verification
+
+- R0020.2 — Reviewed all eight tracked filenames at `dd7b2d8` and all ten
+  at `d527b6e`. None indicated prohibited artifacts. In the latter checkout,
+  `git ls-files --cached --ignored --exclude-from=.gitignore` exited successfully
+  with no output, matching the inventory assertion in `tests/test_gitignore.py`.
+  The controller passed the ignore-rule cases but skipped
+  `test_no_ignored_artifacts_are_tracked`. That test requires a Git checkout.
 
 ## Licensing
 
