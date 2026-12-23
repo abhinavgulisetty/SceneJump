@@ -36,3 +36,12 @@ def test_dependency_error(tmp_path, monkeypatch):
     monkeypatch.setattr(speech, "import_module", missing)
     with pytest.raises(RuntimeError, match="pip install"):
         list(speech.Transcriber("tiny", "cpu").segments(tmp_path, 0))
+
+
+def test_real_audio_decoder(video):
+    pytest.importorskip("faster_whisper")
+    from faster_whisper.audio import decode_audio
+
+    samples = decode_audio(str(video))
+    assert 79000 <= len(samples) <= 82000
+    assert samples.max() > 0

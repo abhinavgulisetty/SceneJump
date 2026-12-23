@@ -25,6 +25,9 @@ jobs:
         run: |
           python -m pip install --upgrade "pip>=25.1"
           python -m pip install . --group dev
+      - name: Exercise optional audio decoder without model downloads
+        if: matrix.python == '3.13'
+        run: python -m pip install ".[speech]"
       - name: Lint and type check
         if: matrix.python == '3.13'
         run: |
