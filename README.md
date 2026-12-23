@@ -19,7 +19,10 @@ command-line interface are planned. See the [project roadmap](SPEC.md).
 ## Run the tests
 
 Use Python 3.11+ with `venv` and Git. The ignore-rule tests use the Git
-executable. From the repository root in a POSIX shell, create a virtual
+executable. Run the suite in a Git checkout for full coverage. Without
+`.git` at the project root, pytest skips the tracked-file inventory check.
+
+From the repository root in a POSIX shell, create a virtual
 environment and install the `test` dependency group from
 [pyproject.toml](pyproject.toml). The `--group` option requires pip 25.1 or newer.
 

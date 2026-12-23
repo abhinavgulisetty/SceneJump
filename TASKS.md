@@ -20,8 +20,11 @@
   at `d527b6e`. None indicated prohibited artifacts. In the latter checkout,
   `git ls-files --cached --ignored --exclude-from=.gitignore` exited successfully
   with no output, matching the inventory assertion in `tests/test_gitignore.py`.
-  The controller passed the ignore-rule cases but skipped
-  `test_no_ignored_artifacts_are_tracked`. That test requires a Git checkout.
+  At `c1b927f`, the Git index and commit listed the same ten filenames.
+  Only `TASKS.md` changed since `d527b6e`. Both controller runs passed the
+  ignore-rule cases but skipped `test_no_ignored_artifacts_are_tracked`.
+  A passing result still requires a controller run with `.git` available
+  at the repository root.
 
 ## Licensing
 
