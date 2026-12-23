@@ -47,3 +47,37 @@ def test_subtitle_refresh_and_dedup(video, tmp_path):
         first.unlink()
         catalog.scan(db, tmp_path)
         assert not db.execute("SELECT * FROM cues").fetchall()
+
+
+def test_corrupt_replacement_and_recovery(video, tmp_path):
+    original = video.read_bytes()
+    video.with_suffix(".srt").write_text("00:00.000 --> 00:01.000\nhello")
+    with connect(tmp_path / "db") as db:
+        assert catalog.scan(db, tmp_path).cues == 1
+        video.write_bytes(b"broken replacement")
+        assert catalog.scan(db, tmp_path).failed == 1
+        assert not db.execute("SELECT 1 FROM cues").fetchall()
+        video.write_bytes(original)
+        assert catalog.scan(db, tmp_path).cues == 1
+        video.unlink()
+        video.mkdir()
+        assert catalog.scan(db, tmp_path).removed == 1
+
+
+def test_resume_scan_after_interrupt(video, tmp_path, monkeypatch):
+    shutil.copyfile(video, video.with_name("a.mp4"))
+    original = catalog.fingerprint
+
+    def interrupt(path):
+        if path == video:
+            raise KeyboardInterrupt
+        return original(path)
+
+    import pytest
+
+    with monkeypatch.context() as patch, connect(tmp_path / "db") as db:
+        patch.setattr(catalog, "fingerprint", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            catalog.scan(db, tmp_path)
+    with connect(tmp_path / "db") as db:
+        assert catalog.scan(db, tmp_path) == catalog.Report(unchanged=1, duplicates=1)

@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_ISREG
 
 from .database import insert_cues
 from .discovery import discover_library
@@ -38,7 +39,17 @@ def register(db: sqlite3.Connection, path: Path) -> str:
     digest = fingerprint(path)
     known = db.execute("SELECT 1 FROM videos WHERE digest=?", (digest,)).fetchone()
     if not known:
-        media = probe(path)
+        try:
+            media = probe(path)
+        except ValueError:
+            # A changed, unreadable replacement must not play the old file's hits.
+            if row and stamp(path) == before:
+                with db:
+                    db.execute(
+                        "DELETE FROM files WHERE path=? AND stamp=?",
+                        (str(path), row["stamp"]),
+                    )
+            raise
     if stamp(path) != before:
         raise ValueError("video changed during indexing")
     with db:
@@ -124,7 +135,8 @@ def scan(db: sqlite3.Connection, root: Path) -> Report:
         previous = Path(row["path"])
         if previous.is_relative_to(root):
             try:
-                previous.stat()
+                if not S_ISREG(previous.stat().st_mode):
+                    missing.append((str(previous),))
             except (FileNotFoundError, NotADirectoryError):
                 missing.append((str(previous),))
             except OSError:
