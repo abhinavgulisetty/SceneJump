@@ -5,11 +5,14 @@ import shutil
 import sqlite3
 from contextlib import closing
 from importlib.util import find_spec
+from pathlib import Path
 
 import typer
 from rich.console import Console
 
+from .catalog import scan
 from .config import configure_logging, load_settings
+from .database import connect
 
 app = typer.Typer(no_args_is_help=True, help="Search local video dialogue.")
 console = Console(markup=False, highlight=False)
@@ -41,6 +44,32 @@ def doctor() -> None:
     )
     if not shutil.which("ffprobe"):
         raise typer.Exit(1)
+
+
+@app.command()
+def index(directory: Path) -> None:
+    """Update the catalog for a directory and its subdirectories."""
+    settings = load_settings()
+    with connect(settings.database) as db:
+        report = scan(db, directory.expanduser())
+    console.print(
+        f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | Failed {report.failed}"
+    )
+    if report.failed:
+        raise typer.Exit(1)
+
+
+@app.command()
+def stats() -> None:
+    """Show catalog size and total known duration."""
+    with connect(load_settings().database) as db:
+        count, duration = db.execute(
+            "SELECT count(*), coalesce(sum(duration_ms),0) FROM videos"
+        ).fetchone()
+        paths = db.execute("SELECT count(*) FROM files").fetchone()[0]
+        console.print(
+            f"Videos: {count}\nFiles: {paths}\nDuration: {duration / 1000:.3f} s"
+        )
 
 
 def main() -> None:
