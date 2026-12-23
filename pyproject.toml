@@ -11,6 +11,9 @@ license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["typer>=0.16", "rich>=13.8"]
 
+[project.scripts]
+scenejump = "scenejump.cli:main"
+
 [project.urls]
 Repository = "https://github.com/abhinavgulisetty/SceneJump"
 
