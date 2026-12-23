@@ -1,38 +1,151 @@
 # SceneJump
 
-SceneJump is a local-first video search project. The goal is to let you search
-your video library for spoken dialogue and start playback at the timestamp
-where a matching line is spoken.
+Find a line of dialogue in your video collection and play the scene in mpv.
+SceneJump builds a local SQLite index from subtitle files or optional
+Faster-Whisper transcripts. Searches run offline.
 
-[SceneJump on GitHub](https://github.com/abhinavgulisetty/SceneJump)
+## Install
 
-## Development status
-
-The [discovery module](src/scenejump/discovery.py) provides
-`discover_videos(root)`. Pass a directory as a `pathlib.Path` to get a sorted
-list of video paths from that directory and its subdirectories. It recognizes
-MP4, MKV, AVI, MOV, and WebM by extension, regardless of case.
-
-Indexing, speech transcription, dialogue search, timestamp playback, and the
-command-line interface are planned. See the [project roadmap](SPEC.md).
-
-## Run the tests
-
-Use Python 3.11+ with `venv` and Git. The ignore-rule tests use the Git
-executable. Run the suite in a Git checkout for full coverage. Without
-`.git` at the project root, pytest skips the tracked-file inventory check.
-
-From the repository root in a POSIX shell, create a virtual
-environment and install the `test` dependency group from
-[pyproject.toml](pyproject.toml). The `--group` option requires pip 25.1 or newer.
+Use Python 3.11+ with SQLite 3.35+ and FTS5. Install FFmpeg (including
+`ffprobe`) and mpv on your PATH. On Debian or Ubuntu, the media packages
+are `ffmpeg` and `mpv`. On macOS, use `brew install ffmpeg mpv`.
 
 ```sh
+git clone https://github.com/abhinavgulisetty/SceneJump.git
+cd SceneJump
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install .
+scenejump doctor
+```
+
+Run the activation command again in each new shell. The examples use a
+POSIX shell. The base install supports subtitle search without machine
+learning dependencies. See [Speech recognition](#speech-recognition) for videos
+without sidecars.
+
+## Find and play a scene
+
+Place a subtitle file next to its video, for example `Lecture.mp4` and
+`Lecture.en.srt`. Use a directory that contains your videos.
+
+```sh
+scenejump index ~/Videos
+scenejump search "distributed systems"
+scenejump search "machine learning" --play 1
+scenejump search "hello" --json
+scenejump stats
+```
+
+Search requires all words in a single cue. Results use FTS5 BM25 relevance,
+with the previous and next cues for context. Terms are literal, including
+words like `OR`. The Unicode tokenizer folds case and ignores many Latin
+accents. Phrase matching uses adjacent tokens in order within one cue.
+
+```sh
+scenejump search "distributed systems" --phrase --limit 5 --page 2
+scenejump search "machine learning" --interactive
+scenejump search "hello" --play 1 --preroll 0
+```
+
+Pages and result numbers start at 1. The default page has 10 hits and the
+maximum is 100. Pick a result on the current page with `--play N` or enter
+a number at the interactive prompt (0 cancels). mpv starts two seconds before
+the match by default. The command waits for mpv to exit.
+
+`--json` writes an array to stdout. Each hit has an absolute `path`, a
+`source` of `subtitle` or `speech`, `start_ms`, `end_ms`, a formatted
+`timestamp`, matched `text`, and nullable `before` and `after` strings.
+An empty page returns `[]`. Use `scenejump search --help` for all options.
+
+## Indexing behavior
+
+- Scans MP4, MKV, AVI, MOV and WebM recursively, ignoring extension case.
+  Directory symlinks are skipped. Metadata comes from FFprobe.
+- Reads adjacent SRT and WebVTT files in UTF-8 or BOM-marked UTF-16.
+  Multiple tracks such as `Lecture.srt` and `Lecture.es.vtt` are supported.
+  Embedded subtitle streams need to be exported as sidecars first.
+- Re-run `index` to refresh a directory. Unchanged files skip hashing.
+  SHA-256 identifies byte-identical videos and duplicate subtitle tracks.
+  Initial indexing reads each video in full. Removed paths are pruned
+  within the scanned tree. Keep removable volumes mounted during indexing.
+- Invalid cue blocks produce warnings. If a replacement subtitle is entirely
+  unreadable, the last good version remains searchable. Failed files give
+  the scan exit status 1. Successfully indexed files remain available.
+- `stats` reports unique videos, file paths, summed known duration and
+  searchable cues. A cataloged video needs a dialogue track to appear in search.
+
+## Speech recognition
+
+From the activated checkout, install the optional dependencies and request
+local transcription for videos that lack usable sidecars.
+
+```sh
+python -m pip install '.[speech]'
+scenejump index ~/Videos --transcribe --model base --device cpu
+```
+
+Named models may download weights from Hugging Face on first use. Audio
+stays local. For offline setup, supply an absolute directory containing
+a complete Faster-Whisper model and tokenizer with `--model`. CPU uses
+int8. Use `--device cuda` with a compatible NVIDIA runtime, or `auto` for
+backend selection. Passing `--model` or `--device` also enables transcription.
+
+Progress goes to stderr. To resume, run the same command again. Each
+completed segment is saved and inference resumes at the last saved end time.
+Only complete tracks are searchable. Caches are keyed by video content and
+model name or path. Give replacement model weights a distinct path.
+Sidecars take priority over speech. Use one indexing process per catalog.
+
+## Configuration and privacy
+
+Defaults work without a config file. Set `SCENEJUMP_HOME` to change the
+settings directory (default `~/.scenejump`). An optional `config.toml`
+in that directory accepts these defaults.
+
+```toml
+database = "index.sqlite3"
+preroll = 2.0
+model = "base"
+device = "cpu"
+```
+
+Relative database paths resolve against the settings directory. CLI options
+override settings. The database includes absolute paths and plaintext
+dialogue. Protect it and review diagnostic logs before sharing. The model
+provider uses its own cache. Run `scenejump doctor` to check FTS5 and
+locate local dependencies.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Directory scan] --> B[Fingerprint and FFprobe]
+    B --> C[(SQLite catalog)]
+    A --> D[SRT and WebVTT]
+    B --> E[Optional Faster-Whisper]
+    D --> F[Timed cues]
+    E --> F
+    F --> C
+    C --> G[FTS5 ranking and context]
+    G --> H[Terminal or JSON]
+    H --> I[mpv seek]
+```
+
+## Development
+
+In the activated environment after installing SceneJump, run the tests
+with Git available. The tracked-file check requires a Git checkout.
+
+```sh
 python3 -m pip install --upgrade "pip>=25.1"
 python3 -m pip install --group test
 python3 -B -m pytest -v --color=no
 ```
 
-Pytest loads the package from `src/`. The discovery tests use temporary
-files, so you can run them without a video library.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for linting, type checks and the
+synthetic benchmark, and [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## License
+
+[MIT](LICENSE). The copyright notice is pending maintainer confirmation.
