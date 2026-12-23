@@ -28,3 +28,18 @@ café OR tea""")
         assert not search(db, '* OR ("')
         with pytest.raises(ValueError):
             search(db, " ")
+
+
+def test_page_edges_still_include_neighbors(video, tmp_path):
+    video.with_suffix(".srt").write_text(
+        "\n\n".join(f"00:0{i}.000 --> 00:0{i + 1}.000\nsame {i}" for i in range(5))
+    )
+    with connect(tmp_path / "db") as db:
+        scan(db, tmp_path)
+        first, second = search(db, "same", page=2, limit=2)
+        assert (first.before, first.text, second.text, second.after) == (
+            "same 1",
+            "same 2",
+            "same 3",
+            "same 4",
+        )

@@ -19,16 +19,21 @@ class Hit:
 
 
 SQL = """
-SELECT (SELECT min(path) FROM files WHERE digest=t.digest) AS video,
-       t.kind, c.start_ms, c.end_ms, c.text, prev.text, following.text
-FROM dialogue
-JOIN cues c ON c.id=dialogue.rowid
-JOIN visible_tracks t ON t.id=c.track
+WITH page AS (
+    SELECT c.*, t.digest, t.kind, rank AS score
+    FROM dialogue
+    JOIN cues c ON c.id=dialogue.rowid
+    JOIN visible_tracks t ON t.id=c.track
+    WHERE dialogue MATCH ?
+    ORDER BY rank, c.start_ms, c.id
+    LIMIT ? OFFSET ?
+)
+SELECT (SELECT min(path) FROM files WHERE digest=c.digest) AS video,
+       c.kind, c.start_ms, c.end_ms, c.text, prev.text, following.text
+FROM page c
 LEFT JOIN cues prev ON prev.track=c.track AND prev.position=c.position-1
 LEFT JOIN cues following ON following.track=c.track AND following.position=c.position+1
-WHERE dialogue MATCH ?
-ORDER BY rank, c.start_ms, c.id
-LIMIT ? OFFSET ?
+ORDER BY c.score, c.start_ms, c.id
 """
 
 
