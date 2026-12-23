@@ -4,10 +4,11 @@ import subprocess
 import sys
 
 
-def cli(home, *args, code=0, **env):
+def cli(home, *args, code=0, stdin="", **env):
     result = subprocess.run(
         [sys.executable, "-m", "scenejump", *map(str, args)],
         capture_output=True,
+        input=stdin,
         text=True,
         env={**os.environ, "SCENEJUMP_HOME": str(home), **env},
     )
@@ -53,3 +54,29 @@ def test_json_and_terminal(tmp_path, video):
         cli(tmp_path, "search", "hello", "--json", "--page", 2).stdout.strip() == "[]"
     )
     cli(tmp_path, "search", "hello", "--limit", 0, code=2)
+
+
+def test_player(tmp_path, video):
+    import shutil
+
+    video.with_suffix(".srt").write_text("00:03.321 --> 00:04.500\nmachine learning")
+    cli(tmp_path, "index", video.parent)
+    args = ["search", "machine learning"]
+    cli(tmp_path, *args, "--play", "2", code=2)
+    assert "Install mpv" in cli(tmp_path, *args, "--play", "1", PATH="", code=1).stderr
+    player = tmp_path / "mpv"
+    player.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SCENEJUMP_HOME/args"\n')
+    player.chmod(0o700)
+    cli(tmp_path, *args, "-i", stdin="1\n", PATH=str(tmp_path))
+    assert (tmp_path / "args").read_text().splitlines() == [
+        "--no-terminal",
+        "--hr-seek=yes",
+        "--start=1.321",
+        "--",
+        str(video),
+    ]
+    cli(tmp_path, *args, "--play", 1, "--preroll", 5, PATH=str(tmp_path))
+    assert "--start=0.000" in (tmp_path / "args").read_text()
+    if shutil.which("mpv"):
+        (tmp_path / "mpv.conf").write_text("vo=null\nao=null\nframes=1\n")
+        cli(tmp_path, *args, "--play", 1, MPV_HOME=str(tmp_path))

@@ -16,6 +16,7 @@ from rich.console import Console
 from .catalog import scan
 from .config import configure_logging, load_settings
 from .database import connect
+from .playback import play
 from .search import search
 
 app = typer.Typer(no_args_is_help=True, help="Search local video dialogue.")
@@ -85,14 +86,25 @@ def find(
     ] = False,
     page: Annotated[int, typer.Option(min=1)] = 1,
     limit: Annotated[int, typer.Option(min=1, max=100)] = 10,
+    selection: Annotated[
+        int | None, typer.Option("--play", min=1, help="Play result N on this page.")
+    ] = None,
+    interactive: Annotated[bool, typer.Option("--interactive", "-i")] = False,
+    preroll: Annotated[
+        float | None, typer.Option(min=0, help="Seconds before the match.")
+    ] = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="Write a JSON array.")
     ] = False,
 ) -> None:
     """Find cues containing all query terms, ranked by relevance."""
+    if interactive and (as_json or selection is not None):
+        raise typer.BadParameter("Use --interactive without --json or --play")
     settings = load_settings()
     with connect(settings.database) as db:
         hits = search(db, query, phrase=phrase, page=page, limit=limit)
+    if selection is not None and selection > len(hits):
+        raise typer.BadParameter("No such result on this page", param_hint="--play")
     if as_json:
         typer.echo(json.dumps([asdict(hit) for hit in hits], ensure_ascii=False))
     elif not hits:
@@ -105,6 +117,15 @@ def find(
             console.print(f"   {hit.text}", style="bold")
             if hit.after:
                 console.print(f"   {hit.after}", style="dim")
+
+        if interactive:
+            selection = typer.prompt("Play result (0 cancels)", type=int, default=0)
+            if selection == 0:
+                return
+            if selection is None or not 1 <= selection <= len(hits):
+                raise typer.BadParameter("No such result on this page")
+    if selection is not None:
+        play(hits[selection - 1], settings.preroll if preroll is None else preroll)
 
 
 def main() -> None:
