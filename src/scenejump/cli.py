@@ -1,11 +1,14 @@
 """Terminal interface for SceneJump."""
 
+import json
 import logging
 import shutil
 import sqlite3
 from contextlib import closing
+from dataclasses import asdict
 from importlib.util import find_spec
 from pathlib import Path
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -13,6 +16,7 @@ from rich.console import Console
 from .catalog import scan
 from .config import configure_logging, load_settings
 from .database import connect
+from .search import search
 
 app = typer.Typer(no_args_is_help=True, help="Search local video dialogue.")
 console = Console(markup=False, highlight=False)
@@ -71,6 +75,36 @@ def stats() -> None:
         console.print(
             f"Videos: {count}\nFiles: {paths}\nDuration: {duration / 1000:.3f} s\nCues: {cues}"
         )
+
+
+@app.command("search")
+def find(
+    query: str,
+    phrase: Annotated[
+        bool, typer.Option("--phrase", help="Require adjacent words in order.")
+    ] = False,
+    page: Annotated[int, typer.Option(min=1)] = 1,
+    limit: Annotated[int, typer.Option(min=1, max=100)] = 10,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Write a JSON array.")
+    ] = False,
+) -> None:
+    """Find cues containing all query terms, ranked by relevance."""
+    settings = load_settings()
+    with connect(settings.database) as db:
+        hits = search(db, query, phrase=phrase, page=page, limit=limit)
+    if as_json:
+        typer.echo(json.dumps([asdict(hit) for hit in hits], ensure_ascii=False))
+    elif not hits:
+        console.print("No matches.")
+    else:
+        for number, hit in enumerate(hits, 1):
+            console.print(f"{number}. {hit.path}  {hit.timestamp}", style="bold cyan")
+            if hit.before:
+                console.print(f"   {hit.before}", style="dim")
+            console.print(f"   {hit.text}", style="bold")
+            if hit.after:
+                console.print(f"   {hit.after}", style="dim")
 
 
 def main() -> None:

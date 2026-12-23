@@ -26,3 +26,30 @@ def test_index_and_stats(tmp_path, video):
     assert "Unchanged 1" in cli(tmp_path, "index", video.parent).stdout
     assert "Videos: 1\nFiles: 1\nDuration: 5.000 s" in cli(tmp_path, "stats").stdout
     assert "ERROR" in cli(tmp_path, "index", video, code=1).stderr
+
+
+def test_json_and_terminal(tmp_path, video):
+    video.with_suffix(".srt").write_text(
+        "00:00.100 --> 00:01.900\nHello [red] 世界\n\n00:02.000 --> 00:04.000\ndistributed systems"
+    )
+    cli(tmp_path, "index", video.parent)
+    result = cli(tmp_path, "search", "hello", "--json")
+    assert not result.stderr
+    assert json.loads(result.stdout) == [
+        dict(
+            path=str(video),
+            source="subtitle",
+            start_ms=100,
+            end_ms=1900,
+            timestamp="00:00:00.100",
+            text="Hello [red] 世界",
+            before=None,
+            after="distributed systems",
+        )
+    ]
+    output = cli(tmp_path, "search", "distributed systems", "--phrase").stdout
+    assert "00:00:02.000" in output and "[red]" in output
+    assert (
+        cli(tmp_path, "search", "hello", "--json", "--page", 2).stdout.strip() == "[]"
+    )
+    cli(tmp_path, "search", "hello", "--limit", 0, code=2)
