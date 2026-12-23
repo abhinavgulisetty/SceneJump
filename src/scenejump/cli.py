@@ -80,17 +80,26 @@ def index(
     if device is not None:
         settings = replace(settings, device=device)
     directory = directory.expanduser()
+    speech_requested = transcribe or model is not None or device is not None
     with connect(settings.database) as db:
         report = scan(db, directory)
-        if transcribe or model is not None or device is not None:
+        if speech_requested:
             engine = Transcriber(settings.model, settings.device)
             done, cached, failed = run_jobs(db, directory, engine, show_progress)
             console.print(
                 f"Transcribed {done} | Cached {cached} | Speech failures {failed}"
             )
             report.failed += failed
+        elif db.execute("""
+            SELECT 1 FROM videos v WHERE NOT EXISTS (
+                SELECT 1 FROM visible_tracks t WHERE t.digest=v.digest
+            ) LIMIT 1
+        """).fetchone():
+            console.print(
+                "Some videos in the catalog have no dialogue track. Add SRT or VTT sidecars or index their directory with --transcribe (requires the speech extra)."
+            )
     console.print(
-        f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | New cues {report.cues} | Failed {report.failed}"
+        f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | Subtitle cues added {report.cues} | Failed {report.failed}"
     )
     if report.failed:
         raise typer.Exit(1)

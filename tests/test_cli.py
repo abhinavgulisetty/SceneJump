@@ -23,7 +23,9 @@ def test_doctor(tmp_path):
 
 
 def test_index_and_stats(tmp_path, video):
-    assert "Added 1" in cli(tmp_path, "index", video.parent).stdout
+    summary = cli(tmp_path, "index", video.parent).stdout
+    assert "Added 1" in summary
+    assert "--transcribe" in summary
     assert "Unchanged 1" in cli(tmp_path, "index", video.parent).stdout
     assert "Videos: 1\nFiles: 1\nDuration: 5.000 s" in cli(tmp_path, "stats").stdout
     assert "ERROR" in cli(tmp_path, "index", video, code=1).stderr
@@ -80,3 +82,15 @@ def test_player(tmp_path, video):
     if shutil.which("mpv"):
         (tmp_path / "mpv.conf").write_text("vo=null\nao=null\nframes=1\n")
         cli(tmp_path, *args, "--play", 1, MPV_HOME=str(tmp_path))
+
+
+def test_mixed_scan_reports_partial_success(tmp_path, video):
+    (video.parent / "bad.mkv").write_bytes(b"invalid")
+    video.with_suffix(".vtt").write_text("WEBVTT\n\n00:01.230 --> 00:04.000\nHello")
+    result = cli(tmp_path, "index", video.parent, code=1)
+    assert "bad.mkv" in json.loads(result.stderr)["message"]
+    assert "Added 1" in result.stdout and "--transcribe" not in result.stdout
+    assert (
+        json.loads(cli(tmp_path, "search", "hello", "--json").stdout)[0]["start_ms"]
+        == 1230
+    )
