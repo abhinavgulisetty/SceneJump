@@ -1,14 +1,8 @@
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-SOURCE = str(Path(__file__).resolve().parents[1] / "src")
-sys.path.insert(0, SOURCE)
-try:
-    from scenejump.discovery import discover_videos
-finally:
-    sys.path.remove(SOURCE)
+from scenejump.discovery import discover_videos
 
 
 class TestDiscovery(TestCase):
