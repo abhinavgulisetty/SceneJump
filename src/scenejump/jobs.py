@@ -1,9 +1,12 @@
 """Durable, resumable transcription jobs, keyed by video content and model."""
 
+import logging
 import sqlite3
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
+from .catalog import stamp
 from .database import insert_cues
 from .speech import Transcriber
 
@@ -43,3 +46,37 @@ def transcribe(
             )
             db.execute("UPDATE tracks SET kind='speech' WHERE id=?", (track,))
     return bool(kind == "partial")
+
+
+def run_jobs(
+    db: sqlite3.Connection,
+    root: Path,
+    engine: Transcriber,
+    progress: Callable[[Path, int | None, int], None],
+) -> tuple[int, int, int]:
+    """Process one copy of each unsubtitled video in the scanned directory."""
+    root = root.resolve(strict=True)
+    completed = cached = failed = 0
+    seen: set[str] = set()
+    candidates = db.execute("""
+        SELECT path,stamp,digest,duration_ms FROM files JOIN videos USING(digest)
+        WHERE NOT EXISTS (SELECT 1 FROM visible_tracks t
+                          WHERE t.digest=files.digest AND t.kind='subtitle')
+        ORDER BY path
+    """).fetchall()
+    for name, expected, digest, duration in candidates:
+        path = Path(name)
+        if digest in seen or not path.is_relative_to(root):
+            continue
+        try:
+            if stamp(path) != expected:
+                continue
+            seen.add(digest)
+            if transcribe(db, digest, path, engine, partial(progress, path, duration)):
+                completed += 1
+            else:
+                cached += 1
+        except (OSError, RuntimeError) as exc:
+            logging.getLogger(__name__).warning("%s: %s", path, exc)
+            failed += 1
+    return completed, cached, failed

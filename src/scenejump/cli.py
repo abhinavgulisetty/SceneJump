@@ -5,7 +5,7 @@ import logging
 import shutil
 import sqlite3
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Annotated
@@ -16,8 +16,11 @@ from rich.console import Console
 from .catalog import scan
 from .config import configure_logging, load_settings
 from .database import connect
+from .jobs import run_jobs
 from .playback import play
 from .search import search
+from .speech import Transcriber
+from .subtitles import format_time
 
 app = typer.Typer(no_args_is_help=True, help="Search local video dialogue.")
 console = Console(markup=False, highlight=False)
@@ -51,12 +54,41 @@ def doctor() -> None:
         raise typer.Exit(1)
 
 
+def show_progress(path: Path, duration: int | None, elapsed: int) -> None:
+    total = format_time(duration) if duration else "?"
+    typer.echo(f"Transcribing {path.name}: {format_time(elapsed)} / {total}", err=True)
+
+
 @app.command()
-def index(directory: Path) -> None:
+def index(
+    directory: Path,
+    transcribe: Annotated[
+        bool,
+        typer.Option(
+            "--transcribe", help="Transcribe videos without usable subtitles."
+        ),
+    ] = False,
+    model: Annotated[
+        str | None, typer.Option(help="Whisper model name or local directory.")
+    ] = None,
+    device: Annotated[str | None, typer.Option(help="cpu, cuda or auto.")] = None,
+) -> None:
     """Update the catalog for a directory and its subdirectories."""
     settings = load_settings()
+    if model is not None:
+        settings = replace(settings, model=model)
+    if device is not None:
+        settings = replace(settings, device=device)
+    directory = directory.expanduser()
     with connect(settings.database) as db:
-        report = scan(db, directory.expanduser())
+        report = scan(db, directory)
+        if transcribe or model is not None or device is not None:
+            engine = Transcriber(settings.model, settings.device)
+            done, cached, failed = run_jobs(db, directory, engine, show_progress)
+            console.print(
+                f"Transcribed {done} | Cached {cached} | Speech failures {failed}"
+            )
+            report.failed += failed
     console.print(
         f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | New cues {report.cues} | Failed {report.failed}"
     )
