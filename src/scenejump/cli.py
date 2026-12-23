@@ -53,7 +53,7 @@ def index(directory: Path) -> None:
     with connect(settings.database) as db:
         report = scan(db, directory.expanduser())
     console.print(
-        f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | Failed {report.failed}"
+        f"Added {report.added} | Duplicates {report.duplicates} | Unchanged {report.unchanged} | Removed {report.removed} | New cues {report.cues} | Failed {report.failed}"
     )
     if report.failed:
         raise typer.Exit(1)
@@ -66,9 +66,10 @@ def stats() -> None:
         count, duration = db.execute(
             "SELECT count(*), coalesce(sum(duration_ms),0) FROM videos"
         ).fetchone()
+        cues = db.execute("SELECT count(*) FROM cues").fetchone()[0]
         paths = db.execute("SELECT count(*) FROM files").fetchone()[0]
         console.print(
-            f"Videos: {count}\nFiles: {paths}\nDuration: {duration / 1000:.3f} s"
+            f"Videos: {count}\nFiles: {paths}\nDuration: {duration / 1000:.3f} s\nCues: {cues}"
         )
 
 
