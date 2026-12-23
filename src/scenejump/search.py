@@ -1,0 +1,56 @@
+"""Literal FTS5 queries with per-track context."""
+
+import sqlite3
+from dataclasses import dataclass
+
+from .subtitles import format_time
+
+
+@dataclass(frozen=True)
+class Hit:
+    path: str
+    source: str
+    start_ms: int
+    end_ms: int
+    timestamp: str
+    text: str
+    before: str | None
+    after: str | None
+
+
+SQL = """
+SELECT (SELECT min(path) FROM files WHERE digest=t.digest) AS video,
+       t.kind, c.start_ms, c.end_ms, c.text, prev.text, following.text
+FROM dialogue
+JOIN cues c ON c.id=dialogue.rowid
+JOIN tracks t ON t.id=c.track
+LEFT JOIN cues prev ON prev.track=c.track AND prev.position=c.position-1
+LEFT JOIN cues following ON following.track=c.track AND following.position=c.position+1
+WHERE dialogue MATCH ?
+ORDER BY rank, c.start_ms, c.id
+LIMIT ? OFFSET ?
+"""
+
+
+def search(
+    db: sqlite3.Connection,
+    query: str,
+    *,
+    phrase: bool = False,
+    page: int = 1,
+    limit: int = 10,
+) -> list[Hit]:
+    if not 1 <= limit <= 100 or not 1 <= page <= 2**31:
+        raise ValueError("Use a positive page and a limit of 1 to 100")
+    query = query.strip()
+    if not query or "\x00" in query or len(query) > 1000:
+        raise ValueError("Enter between 1 and 1000 characters without NUL")
+    # Treat operators and punctuation as user text, never as FTS instructions.
+    terms = [query] if phrase else query.split()
+    expression = " AND ".join('"' + term.replace('"', '""') + '"' for term in terms)
+    return [
+        Hit(path, kind, start, end, format_time(start), text, before, after)
+        for path, kind, start, end, text, before, after in db.execute(
+            SQL, (expression, limit, (page - 1) * limit)
+        )
+    ]
