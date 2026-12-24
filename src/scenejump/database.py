@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS cues (
     position INTEGER NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
     text TEXT NOT NULL, UNIQUE(track, position)
 );
+CREATE TABLE IF NOT EXISTS bookmarks (
+    id INTEGER PRIMARY KEY,
+    cue INTEGER NOT NULL UNIQUE REFERENCES cues ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS viewing (
+    digest TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
+    queued_at INTEGER NOT NULL DEFAULT 0,
+    position_ms INTEGER NOT NULL DEFAULT 0,
+    played_at INTEGER NOT NULL DEFAULT 0
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS dialogue USING fts5(
     text, content='cues', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
 );

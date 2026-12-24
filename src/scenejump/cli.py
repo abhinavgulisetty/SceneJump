@@ -121,6 +121,21 @@ def stats() -> None:
         )
 
 
+@app.command()
+def ui(
+    port: Annotated[
+        int, typer.Option(min=0, max=65535, help="Local port (0 picks a free port).")
+    ] = 0,
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Open the UI in your browser.")
+    ] = True,
+) -> None:
+    """Watch videos, resume playback and search your local library."""
+    from .web import serve
+
+    serve(load_settings(), port, open_browser)
+
+
 @app.command("search")
 def find(
     query: str,
