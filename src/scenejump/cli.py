@@ -130,7 +130,7 @@ def ui(
         bool, typer.Option("--open/--no-open", help="Open the UI in your browser.")
     ] = True,
 ) -> None:
-    """Browse videos, search transcripts and save scenes in a local browser."""
+    """Watch videos, resume playback and search your local library."""
     from .web import serve
 
     serve(load_settings(), port, open_browser)

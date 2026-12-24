@@ -1,6 +1,7 @@
 """Catalog projections used by the local scene browser."""
 
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +12,12 @@ from .search import RANKED_PAGE, expression
 def videos(db: sqlite3.Connection) -> list[dict[str, Any]]:
     videos = {}
     for row in db.execute("""
-        SELECT digest, min(path) AS path, duration_ms, width, height
-        FROM videos JOIN files USING(digest) GROUP BY digest
+        SELECT digest, min(path) AS path, duration_ms, width, height,
+               coalesce(queued_at, 0) AS queued_at,
+               coalesce(position_ms, 0) AS position_ms,
+               coalesce(played_at, 0) AS played_at
+        FROM videos JOIN files USING(digest) LEFT JOIN viewing USING(digest)
+        GROUP BY digest
         ORDER BY path COLLATE NOCASE
     """):
         video = dict(row)
@@ -28,6 +33,46 @@ def videos(db: sqlite3.Connection) -> list[dict[str, Any]]:
         label = Path(source).name if source else "Speech"
         videos[digest]["tracks"].append(dict(id=track, kind=kind, label=label))
     return list(videos.values())
+
+
+def watchlist(db: sqlite3.Connection, digest: str, add: bool) -> int:
+    """Keep queue order stable on retries, independently of playback."""
+    with db:
+        row = db.execute(
+            """
+            INSERT INTO viewing(digest, queued_at)
+            SELECT digest, ? FROM videos WHERE digest=?
+            ON CONFLICT(digest) DO UPDATE SET queued_at =
+                CASE WHEN excluded.queued_at=0 THEN 0
+                     WHEN viewing.queued_at=0 THEN excluded.queued_at
+                     ELSE viewing.queued_at END
+            RETURNING queued_at
+            """,
+            (time.time_ns() // 1_000_000 if add else 0, digest),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Video unavailable. Refresh the library.")
+        return int(row[0])
+
+
+def progress(db: sqlite3.Connection, digest: str, ms: int) -> int:
+    """A position of zero clears resume without changing watchlist membership."""
+    now = time.time_ns() // 1_000_000
+    with db:
+        row = db.execute(
+            """
+            INSERT INTO viewing(digest, position_ms, played_at)
+            SELECT digest, ?, ? FROM videos WHERE digest=?
+                AND ? >= 0 AND (duration_ms IS NULL OR ? <= duration_ms)
+            ON CONFLICT(digest) DO UPDATE SET
+                position_ms=excluded.position_ms, played_at=excluded.played_at
+            RETURNING played_at
+            """,
+            (ms, now, digest, ms, ms),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Cannot save this position. Refresh the library.")
+    return now
 
 
 def transcript(db: sqlite3.Connection, digest: str, track: int) -> list[dict[str, Any]]:

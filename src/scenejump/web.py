@@ -178,8 +178,17 @@ class Handler(BaseHTTPRequestHandler):
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             if post:
+                result = {}
                 if route in ("save", "remove"):
                     library.bookmark(db, digest, int(args["cue"]), route == "save")
+                elif route in ("queue", "unqueue"):
+                    result = {
+                        "queued_at": library.watchlist(db, digest, route == "queue")
+                    }
+                elif route == "progress":
+                    result = {
+                        "played_at": library.progress(db, digest, timestamp(args["ms"]))
+                    }
                 elif route == "play":
                     path = library.video_file(db, digest)
                     start = timestamp(args["ms"])
@@ -188,7 +197,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.send_error(404)
                     return
-                result = {}
             elif route == "library":
                 db.execute("BEGIN")
                 result = library.videos(db)

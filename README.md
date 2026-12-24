@@ -1,8 +1,9 @@
 # SceneJump
 
-Find a line of dialogue in your video collection, preview the scene in a
-[local browser UI](#browse-and-save-scenes) or play it in mpv.
-SceneJump builds a local SQLite index from subtitle files or optional
+Watch your local video collection, keep a watchlist and pick up where you
+left off in the [browser UI](#watch-your-library). Search by filename or
+spoken dialogue, then play a match in your browser or mpv. SceneJump builds
+a local SQLite index from video metadata, subtitles and optional
 Faster-Whisper transcripts. Searches run offline.
 
 ## Install
@@ -59,7 +60,7 @@ the match by default. The command waits for mpv to exit.
 `timestamp`, matched `text`, and nullable `before` and `after` strings.
 An empty page returns `[]`. Use `scenejump search --help` for all options.
 
-## Browse and save scenes
+## Watch your library
 
 After indexing a folder, start the browser interface from the same environment.
 
@@ -67,16 +68,29 @@ After indexing a folder, start the browser interface from the same environment.
 scenejump ui
 ```
 
-- Press `/` to search across videos. Toggle **Exact phrase** to require
-  adjacent words. Choose a result to open its track at the matching line.
-- Click a transcript line or the timeline to seek. Taller bars show more
+- Choose **Watch later** to add a whole video to **Watchlist**. With two
+  or more videos, turn on **Autoplay next** to play them in the order you
+  added them. Autoplay starts off and turns off when you leave the watchlist.
+- Select **Continue watching** under **Library** to see unfinished videos.
+  Browser playback saves your position every five seconds and on pause.
+  Opening a video restores that position. **Start over** or finishing the
+  video clears it. Browsing search hits while paused preserves your place.
+- Press `/` to search filenames and dialogue. Toggle **Exact phrase** to
+  require adjacent words. Videos without dialogue are searchable by name.
+- Open **Transcript** or press `T` to show the current track and dialogue
+  timeline. Click a line or the timeline to seek. Taller bars show more
   dialogue per second. Turn off **Auto-follow** to read ahead during playback.
 - Click the bookmark beside a line or press `B` to save it. Open **Saved**
   to revisit it. Bookmarks live in the local catalog and are removed if
   re-indexing deletes the underlying track. Press `?` for more shortcuts.
 - Browser codec support varies. If playback fails, SceneJump tries to show
   an FFmpeg still at the selected time. **Open in mpv** uses the current
-  position and your configured preroll.
+  position and your configured preroll. Playback in mpv does not update
+  browser progress or advance the watchlist.
+
+The local database stores watchlist membership, playback positions and
+last-played times by video content. Duplicate copies share this information.
+Removing the last copy from the index deletes it.
 
 To pick up changes, run `scenejump index` with the folder path in another
 terminal and click the refresh icon. The UI uses the same database as the CLI.
@@ -161,7 +175,7 @@ flowchart LR
     G --> J[Local browser UI]
     J --> I
     J --> K[Video and transcript]
-    J -->|Bookmarks| C
+    J -->|Watchlist, playback progress and bookmarks| C
 ```
 
 ## Development

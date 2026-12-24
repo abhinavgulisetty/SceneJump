@@ -7,5 +7,6 @@
 - [x] Regression suite, synthetic performance benchmark and CI matrix
 - [x] Installation guide, architecture and contributor resources
 - [x] Local browser UI with dialogue timeline, transcript navigation and saved scenes
+- [x] Watchlist, browser playback resume, filename search and optional transcript
 - [ ] Before release, confirm the copyright holder and year for the MIT
   notice in LICENSE. Git authorship alone does not establish ownership.

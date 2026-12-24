@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a local watchlist, optional autoplay, browser playback resume and
+  filename search. The transcript and timeline now open on demand.
 - Added `scenejump ui` for local video previews, transcript navigation,
   dialogue search and saved scenes.
 - Added a Python CLI with local configuration, diagnostics and library stats.

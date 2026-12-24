@@ -112,6 +112,54 @@ Café tea""")
     assert not get(server, "library")[0]["tracks"]
 
 
+def test_watchlist_and_resume_are_independent_and_content_based(server, video):
+    copy = video.with_name("copy.mp4")
+    copy.write_bytes(video.read_bytes())
+    with connect(server.settings.database) as db:
+        scan(db, video.parent)
+    (item,) = get(server, "library")
+    digest = item["digest"]
+    assert item["position_ms"] == item["queued_at"] == item["played_at"] == 0
+
+    queued = post(server, "queue", video=digest)["queued_at"]
+    assert queued > 0
+    played = post(server, "progress", video=digest, ms=2456)["played_at"]
+    assert played > 0
+    assert post(server, "queue", video=digest)["queued_at"] == queued
+    copy.unlink()
+    with connect(server.settings.database) as db:
+        scan(db, video.parent)
+    (item,) = get(server, "library")
+    assert item["queued_at"] == queued and item["played_at"] == played
+    assert item["position_ms"] == 2456
+
+    post(server, "unqueue", video=digest)
+    (item,) = get(server, "library")
+    assert item["queued_at"] == 0 and item["position_ms"] == 2456
+    post(server, "queue", video=digest)
+    post(server, "progress", video=digest, ms=0)
+    (item,) = get(server, "library")
+    assert item["queued_at"] and item["position_ms"] == 0
+    video.unlink()
+    with connect(server.settings.database) as db:
+        scan(db, video.parent)
+        assert db.execute("SELECT count(*) FROM viewing").fetchone()[0] == 0
+
+
+def test_viewing_requires_an_indexed_video_and_valid_position(server, video):
+    with connect(server.settings.database) as db:
+        scan(db, video.parent)
+    digest = get(server, "library")[0]["digest"]
+    request(server, "queue", "POST", status=403, video=digest)
+    get(server, "progress", video=digest, ms=1000, status=404)
+    post(server, "queue", video=str(video), status=400)
+    post(server, "progress", video="missing", ms=1, status=400)
+    for ms in (-1, 5001, 2**63, "nan"):
+        post(server, "progress", video=digest, ms=ms, status=400)
+    (item,) = get(server, "library")
+    assert item["position_ms"] == item["queued_at"] == item["played_at"] == 0
+
+
 def test_only_visible_tracks_are_exposed_and_paged(server):
     with connect(server.settings.database) as db, db:
         db.execute("INSERT INTO videos VALUES('v',90000,32,32,'test')")
